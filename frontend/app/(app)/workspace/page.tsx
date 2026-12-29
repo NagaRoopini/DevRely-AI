@@ -1,0 +1,12 @@
+"use client";
+import {useSearchParams} from "next/navigation";
+import {useEffect,useState} from "react";
+import Link from "next/link";
+import {Heading} from "@/components/Blocks";
+import {api} from "@/lib/api";
+export default function Workspace(){
+ const id=useSearchParams().get("project");const [project,setProject]=useState<any>(null),[error,setError]=useState("");
+ useEffect(()=>{setProject(null);setError("");if(!id)return;let active=true;api(`/api/projects/${id}`).then(p=>{if(active)setProject(p)}).catch(e=>{if(active)setError(e.message)});return()=>{active=false}},[id]);
+ async function deleteProject(){if(!id||!window.confirm("Delete this saved project?"))return;try{await api(`/api/projects/${id}`,{method:"DELETE"});location.href="/projects/"}catch(e:any){setError(e.message)}}
+ return <><Heading eyebrow="AI workspace" title={project?.name||"Project workspace"} sub={project?.prompt||"Select a saved project to explore its source files."} action={<Link className="btn btn-primary" href="/projects/new">New project</Link>}/>{error&&<p role="alert" className="text-red-600 text-sm mb-4">{error}</p>}{!id?<Link className="btn btn-light" href="/projects">Choose a project</Link>:!project&&!error?<p>Loading project…</p>:project&&<div className="card p-6"><div className="flex items-center justify-between gap-2"><h2 className="font-semibold">Saved project</h2><button className="btn btn-light text-red-600" onClick={deleteProject}>Delete project</button></div><p className="mt-2 text-sm text-gray-500">The public edition does not run AI agents. Import the Todo sample to inspect a complete project, or use the local edition to generate source from your own prompt.</p>{project.generated_code?<><div className="mt-4 flex flex-wrap gap-2"><Link className="btn btn-primary" href={`/editor?project=${id}`}>Open code editor</Link><Link className="btn btn-light" href={`/testing?project=${id}`}>Review notes</Link></div><details className="mt-5 rounded-xl border p-4"><summary className="font-semibold cursor-pointer">Saved plan</summary><pre className="mt-3 whitespace-pre-wrap text-sm">{project.generated_plan}</pre></details><details className="mt-3 rounded-xl border p-4"><summary className="font-semibold cursor-pointer">Saved source</summary><pre className="mt-3 max-h-96 overflow-auto whitespace-pre-wrap text-xs">{project.generated_code}</pre></details></>:<Link className="btn btn-light mt-4" href="/projects/new">Import an example</Link>}</div>}</>;
+}

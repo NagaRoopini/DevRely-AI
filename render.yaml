@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: devrely-public-demo
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: DEMO_INVITE_CODE
+        generateValue: true
