@@ -546,31 +546,11 @@ def update_project(
 @app.delete("/api/projects/{project_id}")
 def delete_project(
     project_id: int,
+    background: BackgroundTasks,
     db: Session = Depends(get_db),
     user: User = Depends(current_user),
 ):
-    project = db.get(Project, project_id)
-
-    if not project or project.owner_id != user.id:
-        raise HTTPException(404, "Project not found")
-
-    with run_lock:
-        if runs.get(project_id, {}).get("status") == "running":
-            raise HTTPException(
-                409,
-                "Cannot delete while workflow is running",
-            )
-
-        if busy_cloud(db,project):
-            raise HTTPException(409,"Wait for the cloud sandbox or stop the preview first.")
-        project_name = project.name
-        db.delete(project)
-        db.commit()
-
-        runs.pop(project_id, None)
-        record_action(project_id, user.id, project_name, "Project deleted")
-
-    return {"deleted": True}
+    return delete_owned_project(project_id, background, db, user, run_lock, runs)
 
 
 
@@ -913,3 +893,6 @@ from .account_routes import register_account_routes
 register_account_routes(app)
 
 register_password_recovery_routes(app)
+
+from .deletion_routes import delete_owned_project, register_deletion_routes
+register_deletion_routes(app, run_lock, runs)

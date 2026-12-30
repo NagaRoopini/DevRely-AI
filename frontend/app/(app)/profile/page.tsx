@@ -4,6 +4,7 @@ import {UserRound, Save, ShieldCheck, FolderCode} from "lucide-react";
 import {Heading,Stat} from "@/components/Blocks";
 import Link from "next/link";
 import {api} from "@/lib/api";
+import DeleteAccount from "@/components/DeleteAccount";
 type Profile={id:number;name:string;email:string;created_at:string;projects:number;is_admin:boolean};
 export default function ProfilePage(){
   const [profile,setProfile]=useState<Profile|null>(null),[name,setName]=useState(""),[busy,setBusy]=useState(false),[error,setError]=useState(""),[saved,setSaved]=useState("");
@@ -19,5 +20,6 @@ export default function ProfilePage(){
       <p className="text-xs text-gray-500">Email is fixed to your account. Your account ID is {profile.id}.</p>
       <button className="btn btn-primary" disabled={busy||!name.trim()||name.trim()===profile.name}><Save size={15}/>{busy?"Saving...":"Save profile"}</button>
     </form><div className="space-y-4"><Stat label="Projects" value={String(profile.projects)} detail="Saved in your account" icon={FolderCode}/><div className="card p-5"><ShieldCheck className="mb-3"/><h3 className="font-semibold">Account details</h3><p className="mt-2 text-sm text-gray-500">Joined {new Date(profile.created_at).toLocaleDateString()}</p><Link className="btn btn-light mt-4 w-full" href="/settings">Security settings</Link></div></div></div>}
+    {profile&&<DeleteAccount isAdmin={profile.is_admin}/>}
   </>;
 }
