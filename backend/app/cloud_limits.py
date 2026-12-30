@@ -1,4 +1,4 @@
-﻿"""Durable admission limits for the shared free/trial accounts."""
+"""Durable admission limits for the shared free/trial accounts."""
 import time
 import os
 import threading
@@ -48,7 +48,7 @@ def ai_ready():
     return bool(os.getenv("GROQ_API_KEY"))
 
 def sandbox_ready():
-    return bool(os.getenv("DAYTONA_API_KEY")) and os.getenv("DAYTONA_TRIAL_ONLY") == "true"
+    return bool(os.getenv("E2B_API_KEY")) and os.getenv("E2B_TRIAL_ONLY") == "true"
 
 # Do not hold database transactions during provider throttling.
 _pace_lock = threading.Lock()

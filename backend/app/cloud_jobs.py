@@ -1,4 +1,4 @@
-﻿"""Owner-scoped cloud job states, real Daytona verification and repair."""
+"""Owner-scoped cloud job states, real E2B verification and repair."""
 import hashlib
 import json
 import logging
@@ -16,6 +16,7 @@ from .cloud_limits import consume, db_gate, ai_ready, sandbox_ready
 from .cloud_executor import (CloudExecutionError, checked_files, has_frontend, create_box,
     prepare, report_for, launch_preview, delete_box, delete_by_id, TTL_MINUTES)
 from .activity_history import begin_operation, finish_operation
+from .cloud_preview import issue, revoke, register_preview_proxy
 from .agent_monitor import agent_session
 from .agents import ask_agent, clean_code, validate_source
 
@@ -93,7 +94,7 @@ def recover_cloud_jobs():
     # Ready previews may survive a Render restart until signed URL/provider TTL.
     # Queued work cannot be resumed. Reap known temporary sandboxes best effort.
     with Session(bind=engine) as db:
-        rows=db.scalars(select(CloudJob).where(CloudJob.status.in_(["queued","running","starting","stopping"]))).all()
+        rows=db.scalars(select(CloudJob).where(CloudJob.status.in_(["queued","running","starting","stopping","ready"]))).all()
         for row in rows:
             row.status="error"
             row.data=json.dumps({"error":"Cloud job interrupted by service restart; start a new job.",
@@ -131,20 +132,25 @@ def repair_candidate(project_id,owner_id,prompt,files,report):
 def execute_job(job_id,project_id,owner_id,prompt,source,files,kind,old_report,run_lock,runs):
     box=None
     keep=False
+    stage="job initialization"
     try:
         if not save_state(job_id,"starting" if kind=="preview" else "running",{"message":"Preparing isolated cloud sandbox"}):
             return
         candidate=repair_candidate(project_id,owner_id,prompt,files,old_report) if kind=="runtime-fix" else files
         provision_start=time.time()
+        stage="sandbox creation"
         box=create_box()
-        if not save_state(job_id,"starting" if kind=="preview" else "running",{"message":"Installing bundled dependencies in Daytona"},sandbox_id=box.id):
+        stage="runtime preparation"
+        if not save_state(job_id,"starting" if kind=="preview" else "running",{"message":"Preparing preinstalled E2B runtime"},sandbox_id=box.sandbox_id):
             return
         prepare(box,candidate)
         if kind=="preview":
             # Account for provisioning/build time and the provider hard deadline.
             remaining=max(0,int(provision_start+TTL_MINUTES*60-time.time()-60))
-            url=launch_preview(box,remaining_seconds=remaining)
+            stage="preview startup"
+            connection=launch_preview(box,remaining_seconds=remaining)
             expires=min(time.time()+min(290,remaining-5),provision_start+TTL_MINUTES*60-5)
+            url=issue(job_id,connection,expires)
             keep=save_state(job_id,"ready",{"message":"Preview ready. Temporary browser link expires within five minutes.","url":url},
                             expires=expires)
             if keep:
@@ -153,6 +159,7 @@ def execute_job(job_id,project_id,owner_id,prompt,source,files,kind,old_report,r
                     op=db.get(CloudJob,job_id).operation_id
                 finish_operation(op,"ready","Temporary application preview is ready")
             return
+        stage="sandbox checks"
         report=report_for(box,candidate)
         if kind=="sandbox":
             save_state(job_id,report["status"],{"report":report,"error":None})
@@ -181,12 +188,12 @@ def execute_job(job_id,project_id,owner_id,prompt,source,files,kind,old_report,r
         message=str(exc)[:3500]
         save_state(job_id,"failed" if kind=="runtime-fix" else "error",{"error":message,"message":message,"saved":False},allow_stopping=True)
     except Exception as exc:
-        log.warning("Cloud job failed: %s (%s)",kind,type(exc).__name__)
-        msg=f"Cloud operation failed: {type(exc).__name__}; HTTP status: {getattr(exc, 'status_code', None)}. Saved files are unchanged."
-        if kind=="runtime-fix": msg="Repair was not completed; original code was preserved. Check AI and sandbox provider limits."
+        log.warning("E2B job %s failed at %s (%s)",kind,stage,type(exc).__name__)
+        msg=f"E2B {stage} failed: {type(exc).__name__}. Check E2B dashboard, template, free credits and API credentials. Saved files are unchanged."
         save_state(job_id,"failed" if kind=="runtime-fix" else "error",{"error":msg,"message":msg,"saved":False},allow_stopping=True)
     finally:
         if not keep:
+            revoke(job_id)
             delete_box(box)
             # If stop was requested during provisioning, report completed stop.
             with Session(bind=engine) as db:
@@ -195,6 +202,7 @@ def execute_job(job_id,project_id,owner_id,prompt,source,files,kind,old_report,r
             if stopping: save_state(job_id,"stopped",{"message":"Preview stopped."},allow_stopping=True)
 
 def stop_job(job_id,sandbox_id):
+    revoke(job_id)
     try:
         if sandbox_id: delete_by_id(sandbox_id)
         else: return  # provisioner sees stopping and deletes its sandbox
@@ -203,6 +211,7 @@ def stop_job(job_id,sandbox_id):
         save_state(job_id,"stopping",{"message":str(exc)},allow_stopping=True)
 
 def register_cloud_routes(app,extract_files,run_lock,runs):
+    register_preview_proxy(app,CloudJob,Project,digest)
     def owned(db,user,project_id):
         p=db.get(Project,project_id)
         if not p or p.owner_id!=user.id: raise HTTPException(404,"Project not found")
@@ -213,7 +222,7 @@ def register_cloud_routes(app,extract_files,run_lock,runs):
             p=owned(db,user,project_id)
             if p.status=="running" or busy_cloud(db):
                 raise HTTPException(409,"A cloud sandbox or this workflow is busy. Stop the active preview or wait.")
-            if not sandbox_ready(): raise HTTPException(503,"Daytona API key and trial-only flag are not configured in Render.")
+            if not sandbox_ready(): raise HTTPException(503,"E2B API key and trial-only flag are not configured in Render.")
             if kind=="runtime-fix" and db.scalar(select(Project.id).where(Project.status=="running").limit(1)) is not None:
                 raise HTTPException(409,"Wait for the current AI workflow to finish.")
             if kind=="runtime-fix" and not ai_ready(): raise HTTPException(503,"Groq API key is not configured in Render.")
@@ -278,4 +287,3 @@ def register_cloud_routes(app,extract_files,run_lock,runs):
                 background.add_task(stop_job,job_id,sid)
                 return {"status":"stopping","worker_online":sandbox_ready()}
             return payload(db,p,"preview")
-

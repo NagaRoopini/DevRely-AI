@@ -71,7 +71,7 @@ class DemoGuard:
                 headers = [(k,v) for k,v in message.get("headers", []) if not (api and k.lower() == b"cache-control")]
                 headers.extend([(b"x-content-type-options", b"nosniff"),
                                 (b"referrer-policy", b"no-referrer"),
-                                (b"x-frame-options", b"DENY"),
+                                (b"x-frame-options", b"SAMEORIGIN" if path.startswith("/api/cloud-preview/") else b"DENY"),
                                 (b"permissions-policy", b"camera=(), microphone=(), geolocation=()")])
                 if api:
                     headers.append((b"cache-control",b"no-store"))

@@ -63,11 +63,7 @@ export default function PreviewPage() {
   const status = state?.status || "not_started";
   const active = ["queued","starting","ready","stopping"].includes(status);
   const verified = test?.status === "passed" && !test?.stale;
-  let validURL = false;
-  try {
-    const u = new URL(state?.url || "");
-    validURL = u.protocol === "https:" && !u.username && !u.password && typeof window !== "undefined" && u.origin !== window.location.origin;
-  } catch {}
+  const validURL = /^\/api\/cloud-preview\/[a-f0-9]{32}\/[A-Za-z0-9_-]{43}\/$/.test(state?.url || "");
   const show = status === "ready" && validURL && !state?.stale && state?.worker_online;
 
   return <>
@@ -98,7 +94,7 @@ export default function PreviewPage() {
           </div>
         </div>
         {!verified && <p className="mt-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Run sandbox tests on the saved code before starting a preview.</p>}
-        {state && !state.worker_online && <p className="mt-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Cloud previews are not configured. The site owner must configure Daytona credentials and confirm trial-only billing.</p>}
+        {state && !state.worker_online && <p className="mt-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Cloud previews are not configured. The site owner must configure E2B credentials and confirm trial-only billing.</p>}
         {state?.stale && <p className="mt-4 text-sm text-amber-700">Stop this preview and start a new one after testing your changes.</p>}
         {state?.message && <p className="mt-3 whitespace-pre-wrap break-words text-sm text-gray-600">{state.message}</p>}
       </div>
@@ -107,7 +103,6 @@ export default function PreviewPage() {
         <div className="flex flex-wrap items-center justify-between gap-3 border-b bg-gray-50 p-4">
           <div className="flex items-center gap-2 text-sm font-semibold"><span className={`h-2.5 w-2.5 rounded-full ${show ? "bg-green-500" : "bg-gray-400"}`}/> Cloud preview</div>
           <div className="flex flex-wrap items-center gap-2">
-            {show && <a className="btn btn-light text-xs" href={state!.url} target="_blank" rel="noopener noreferrer">Open preview in new tab</a>}
             <div className="flex gap-1 rounded-lg border bg-white p-1">
             <button aria-label="Desktop preview" aria-pressed={!mobile} onClick={() => setMobile(false)} className={`rounded p-2 ${!mobile ? "bg-gray-100" : ""}`}><Monitor size={18}/></button>
             <button aria-label="Mobile preview" aria-pressed={mobile} onClick={() => setMobile(true)} className={`rounded p-2 ${mobile ? "bg-gray-100" : ""}`}><Smartphone size={18}/></button>
@@ -116,7 +111,7 @@ export default function PreviewPage() {
         </div>
         {show ? <div className="flex justify-center bg-gray-100 p-3">
           <iframe title="Generated application preview" src={state!.url}
-            sandbox="allow-scripts allow-same-origin allow-forms" referrerPolicy="no-referrer"
+            sandbox="allow-scripts allow-forms" referrerPolicy="no-referrer"
             className={`h-[66vh] min-h-[440px] w-full rounded-lg border bg-white ${mobile ? "max-w-[390px]" : ""}`} />
         </div> : <div className="grid min-h-[350px] place-items-center p-8 text-center">
           <div>
@@ -126,7 +121,7 @@ export default function PreviewPage() {
           </div>
         </div>}
       </div>
-      <p className="mt-4 flex items-start gap-2 text-xs leading-5 text-gray-500"><ShieldCheck size={17} className="shrink-0"/> Generated source runs in an isolated temporary Daytona sandbox with bundled dependencies and provider network restrictions. If Daytona shows its warning page, open the preview in a new tab. This is prototype testing, not production deployment.</p>
+      <p className="mt-4 flex items-start gap-2 text-xs leading-5 text-gray-500"><ShieldCheck size={17} className="shrink-0"/> Generated source runs in an isolated temporary E2B sandbox with bundled dependencies, blocked outbound internet, and private access. This is prototype testing, not production deployment.</p>
     </>}
   </>;
 }

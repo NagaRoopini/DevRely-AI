@@ -73,7 +73,7 @@ export default function TestingPage() {
           <Link className="btn btn-light" href={`/editor?project=${id}`}>Code editor</Link>
           <Link className="btn btn-light" href={`/workspace?project=${id}`}>Workspace</Link>
         </div>
-        {sandbox?.worker_online === false && <p className="mt-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-800">Cloud sandbox is not configured. The site owner must configure Daytona credentials and confirm trial-only billing.</p>}
+        {sandbox?.worker_online === false && <p className="mt-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-800">Cloud sandbox is not configured. The site owner must configure E2B credentials and confirm trial-only billing.</p>}
         {busy && <p className="mt-4 flex gap-2 text-sm text-gray-500"><LoaderCircle size={17} className="animate-spin"/> {testing ? "Sandbox job is processing" : repairing ? "AI repair and verification in progress" : "Workflow in progress"}</p>}
       </div>
       <div className="card mb-5 p-5">
