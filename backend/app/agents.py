@@ -4,18 +4,19 @@ import time
 import json
 import re
 from pathlib import PurePosixPath
-from openai import OpenAI, APITimeoutError
+from openai import OpenAI, APITimeoutError, RateLimitError
 from html import escape
 from .config import settings
 from .workflow_progress import WorkflowProgress
-from .agent_monitor import observe_agent, current_model
+from .agent_monitor import observe_agent, current_model, current_owner
+from .cloud_limits import pace_ai, reserve_ai_call
 
 logger = logging.getLogger("codepilot.agents")
 
 MAX_FILES = 20
 MAX_RETRIES = 3
 # Local Ollama requests should not silently repeat a long timeout.
-AI_REQUEST_TIMEOUT = 240.0
+AI_REQUEST_TIMEOUT = 60.0
 
 REACT_FASTAPI_FILES = [
     "backend/main.py",
@@ -42,6 +43,18 @@ def ask_agent(role, instruction, context, max_tokens=500):
     if not settings.openai_api_key:
         raise AgentError("AI provider is not configured.")
 
+    owner = current_owner()
+    if owner is None:
+        raise AgentError("AI calls require an authenticated project workflow.")
+    context = context[:11500]
+    max_tokens = min(max_tokens, 3000)
+    if len(context) // 3 + max_tokens + 400 > 7300:
+        context = context[:max(2000, (6900 - max_tokens) * 3)]
+    try:
+        reserve_ai_call(owner)
+    except Exception as exc:
+        raise AgentError("Shared AI usage limit reached. Saved files are preserved.") from exc
+    pace_ai(min(7300, len(context)//3 + max_tokens + 400))
     client = OpenAI(
         api_key=settings.openai_api_key,
         base_url=settings.openai_base_url or None,
@@ -57,6 +70,7 @@ def ask_agent(role, instruction, context, max_tokens=500):
             model=current_model(),
             temperature=0.1,
             max_tokens=max_tokens,
+            extra_body={"reasoning_effort":"none"},
             messages=[
                 {
                     "role": "system",
@@ -92,15 +106,21 @@ def ask_agent(role, instruction, context, max_tokens=500):
 
         return result
 
+    except RateLimitError as exc:
+        raise AgentTimeout("Groq free-tier rate limit reached. Wait a minute and resume your workflow.") from exc
     except APITimeoutError as exc:
         logger.warning("AGENT TIMEOUT: %s (%.1f seconds)", role, time.time() - start)
         raise AgentTimeout(
             f"{role} timed out waiting for the model (request timeout {int(AI_REQUEST_TIMEOUT)}s). "
             "Saved files are preserved; try again when the model is responsive."
         ) from exc
-    except Exception:
-        logger.exception("AGENT FAILED: %s", role)
+    except AgentError:
         raise
+    except Exception as exc:
+        logger.warning("AGENT FAILED: %s (%s)", role, type(exc).__name__)
+        raise AgentError(f"{role}: cloud AI request failed. Check the model and Groq account limits in the provider dashboard.") from exc
+    finally:
+        client.close()
 
 
 def clean_code(text):
@@ -304,7 +324,7 @@ def template_guidance(filename):
             "Configure CORS for localhost:5173 and localhost:3000. "
             "Expose a GET /health endpoint. "
             "Use SQLite for persistence when appropriate. "
-            "Do not import nonexistent local modules."
+            "Use a new SQLite connection per operation with context management; initialize tables. Use separate request and response models with server-generated IDs. Only fastapi, pydantic, sqlalchemy, sqlite3 and stdlib. Do not import nonexistent local modules."
         ),
         "backend/requirements.txt": (
             "Return plain pip requirements only. "
@@ -330,7 +350,7 @@ def template_guidance(filename):
         "frontend/src/App.jsx": (
             "Export a default React App component. "
             "Implement the requested user interface. "
-            "Use React hooks and fetch. "
+            "Use React hooks and fetch. Use only React/React DOM, axios and lucide-react dependencies. Avoid routing packages. "
             "Use http://localhost:8000 as the backend API base URL. "
             "Match the actual routes in backend/main.py. "
             "Include loading, error and empty states. "

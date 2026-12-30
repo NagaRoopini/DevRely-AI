@@ -1,25 +1,50 @@
-# DevRely AI — Public Demo Edition
+# DevRely AI — cloud-enabled edition
 
-A **separate**, limited public version of the local DevRely AI project. The original Windows/Ollama installation is unchanged. Both the application UI and `/api` are served by **one Render web service**. No separate Vercel deployment is required. The frontend is built as a Next.js static export in the Docker build and served by FastAPI. PostgreSQL is hosted separately by Neon. This is for a small portfolio or college demonstration, not public production use.
+DevRely is a multi-agent development workspace: normal signup, project creation, live AI generation/progress, code editor, ZIP download, static analysis/repair, actual sandbox smoke checks, runtime repair with verification, temporary live previews, account/profile/settings, activity, history and admin controls.
 
-## What works online
-- Public landing page; registration with an invitation code and sign-in; account and profile management.
-- Create and delete project drafts, import a complete prebuilt Todo example, browse and edit saved code, download ZIP, view real project activity/history.
-- The imported sample is explicitly labeled a prebuilt example: no AI call or sandbox run occurs online.
+This update targets the existing NagaRoopini/DevRely-AI GitHub repository and the existing devrely-public-demo Render service. The UI and API share the existing public HTTPS address. Neon remains the database. No local Ollama or Windows worker is needed for this deployment. Existing cloud accounts and saved projects remain in the same database; new tables are additive. The desktop version is not migrated or modified.
 
-## What stays local
-Live Ollama generation, repair, Docker sandbox execution and live preview. Their submission routes are not registered in the public API and are also blocked by the public gateway middleware. The local AI agents/source are retained in the repository for reference, but the hosted entrypoint clears provider credentials. Do not point this version at your existing desktop database or include your local `.env` in GitHub.
+## Deploy the upgrade
 
-## Deploy (one HTTPS link)
-1. Extract this ZIP to a **new** folder. The Git repository root must contain `Dockerfile`, `render.yaml`, `backend/`, `frontend/`. Do not copy the desktop project or its database volumes.
-2. Create a private GitHub repository (e.g. `devrely-public-demo`). Upload the files from this new folder, including `.gitignore` and `.dockerignore`, or use Git. Do not upload any secrets. A private repository is compatible with Render after granting repository access.
-3. Sign up at https://neon.com/ and create a new Free PostgreSQL project dedicated to this demo. Copy its connection string from Connect. Keep it private; paste only into Render's secret field. The cloud launcher accepts `postgresql://` and converts it for psycopg, requiring TLS.
-4. Sign up at https://dashboard.render.com/ and select **New → Blueprint**. Connect the GitHub repository above. The supplied `render.yaml` selects a free Docker web service, automatically generates `JWT_SECRET` and `DEMO_INVITE_CODE`, and asks you for `DATABASE_URL`. Paste the new Neon connection string. Review the plan: it should show just one Free web service; do not select a paid plan or create a duplicate database. Deploy.
-5. Wait for the Docker build and `/health` check. Render provides your actual `https://...onrender.com` URL. Open it: the same host serves the web UI and `/api`. Free services may sleep when idle; the first request may be slow.
-6. In Render's service Environment settings, retrieve `DEMO_INVITE_CODE` privately. Use it for the signup form, creating a new cloud account (do not reuse your local password). Share the public URL widely and the invitation code only with intended demo participants. No prior local accounts, tokens, user projects or passwords are migrated or uploaded.
-7. Open New Project → Import Todo example → Code editor. Edit a file, save, and download. Verify the activity list reflects your actual actions. Do not try to start an online model or sandbox. Keep the local full version for your live AI demonstration.
+**1. Configure free/trial provider accounts.** Create a Groq API key at https://console.groq.com/keys and a Daytona API key in the https://app.daytona.io/ dashboard. Use Groq Free and Daytona trial credits only. Confirm the Daytona account is not upgraded, has remaining trial balance and no paid auto top-up. The Daytona trial credit is finite, not a permanent free execution service. Never send either key in chat or commit it.
 
-## Limits / verification
-The deployment is capped at 60 invited accounts and five saved projects per account, with bounded request sizes and per-service in-memory rate limits. It is not a production-hardened platform. Restrict the invitation code, do not enter sensitive source, and check current provider free limits. The free tier may sleep/restart; deployed AI execution is intentionally disabled. Use separate cloud credentials and PostgreSQL with TLS. The local project is not modified.
+**2. Set Render environment variables.** Open the EXISTING devrely-public-demo web service in https://dashboard.render.com, then Environment. Keep DATABASE_URL and JWT_SECRET unchanged. Add these individually:
 
-Cloud source preparation checks include Python syntax, a test of the public execution guard, and the original sample's backend CRUD checks. The Next.js production build, Render provisioning, PostgreSQL connectivity, routing and fully interactive browser behavior must be verified during deployment. No real cloud endpoint has yet been created. If a build fails, share only the redacted error lines, not environment secret values.
+| Key | Value |
+| --- | --- |
+| GROQ_API_KEY | your Groq key |
+| DAYTONA_API_KEY | your Daytona key |
+| DAYTONA_TRIAL_ONLY | true (only after confirming your trial-only billing) |
+
+Remove the obsolete DEMO_INVITE_CODE if it is still present; it is no longer read. Do not create another Render service or database. Keep the Free instance. The new source still uses the same service name in render.yaml. If you are asked to choose a paid instance, cancel.
+
+**3. Apply this ZIP.** Extract the upgrade ZIP. Open PowerShell inside the existing GitHub deployment repository (the one with render.yaml, .git, backend and frontend). Use the included script. The repository must be on main, synchronized with GitHub, with no uncommitted changes. It verifies the repository/service, records the pre-upgrade commit, copies source only and commits/pushes. It does not remove unrelated files or touch the database/credentials.
+
+```powershell
+$u = Join-Path $env:TEMP ("devrely-cloud-" + [guid]::NewGuid().ToString("N"))
+Expand-Archive -LiteralPath "$HOME\Downloads\DevRely-AI-Cloud-Upgrade.zip" -DestinationPath $u
+powershell -NoProfile -ExecutionPolicy Bypass -File "$u\devrely-cloud-upgrade\apply-cloud-upgrade.ps1" -ProjectPath (Get-Location).Path
+```
+
+**4. Confirm release.** In Render, wait for the new commit to build and for the health check to succeed. If the deployment does not start automatically, select Manual Deploy → Deploy latest commit for the existing service. Keep the free plan. Open https://devrely-public-demo.onrender.com/ and hard refresh. Registration no longer asks for an invitation.
+
+## Validate the actual cloud providers
+
+First sign in, choose **New project → Import Todo example**, then **Testing & reports → Run sandbox tests**. The provided sample supports Python syntax, FastAPI startup, Todo CRUD, and React bundle build checks. This verifies the execution provider without spending AI quota. Once the report passes, **Live preview → Start preview**. Check add, update and delete tasks, then stop the preview. Daytona may show a browser warning; use Open preview in new tab and proceed only if you trust this example. A new browser link expires within five minutes.
+
+Then create a separate simple project with the prompt "Build a simple expense tracker application with React and FastAPI." Choose **Run AI workflow**. Progress updates during actual Groq calls. Review the files, test, repair where needed, and download/preview. A model may produce bugs, so a generated workflow is not proof of full correctness. If provider limits are reached, the workflow preserves saved files; a checkpoint may be resumed when available. Please do not continuously rerun failed jobs.
+
+## Operational and safety limits
+
+- Render Free sleeps/restarts while idle; the first request may be slow. Keep workspace open during generation and tests. Neon Free has its own quotas.
+- Groq provider: fixed qwen/qwen3.8-27b via OpenAI-compatible API, reasoning disabled. Limits are shared across users; estimates throttle requests. Application limits: 6 AI operations globally / 3 per account per rolling 24 hours, 75 AI requests globally / 45 per account. The provider may stop calls sooner. No paid provider fallback.
+- Daytona: trials may include one-time credits. This project caps sandbox requests at 10 globally / 5 per account per rolling day and 120 total, and reserves at most one active cloud job. Private sandbox, provider wall-clock TTL of 10 minutes, delete after tests or stop, five-minute signed browser link at most. Counters are not a billing guarantee. Recheck the provider dashboard. Do not enable paid billing or automatic recharge. Disable DAYTONA_TRIAL_ONLY or remove the secret if you no longer have free credits.
+- Generated code never runs inside the Render server or against Neon. It is uploaded to a disposable external sandbox with a fixed dependency bundle; no arbitrary generated package-install commands are run. Provider firewall restrictions apply; free-tier allowed services may remain reachable. No confidential data, production credentials, or personal information in prompts or sample applications. This is portfolio/education deployment, not a hardened public code execution platform.
+- Public signup is ordinary email/password (no demo code) with 60 accounts max and 5 saved projects per account. Email verification and self-service email password reset are not configured. Request quotas provide basic abuse safeguards, not production-grade abuse protection.
+- Preview is supported for the bundled React + FastAPI architecture. Other Python applications may get syntax checks only; arbitrary frameworks, package dependencies, external services and terminal UIs are not guaranteed. The code editor and download remain available.
+
+## Verification performed when preparing this release
+
+Python source syntax checks and the trusted sample's six backend tests ran successfully locally. Cloud execution wrapper path validation and report handling were checked using a mock provider. This environment does not have the complete Docker build toolchain or your provider credentials, so a real Groq request, actual Daytona provisioning and the Render production build have not been tested here. Verify the new commit and provider credentials with the sequence above before relying on the deployment. Never share API keys, database URLs, JWT secrets, or signed preview links in troubleshooting logs.
+
+Provider documentation: https://console.groq.com/docs/rate-limits ; https://www.daytona.io/pricing ; https://www.daytona.io/docs/en/python-sdk/ ; https://www.daytona.io/docs/en/network-limits/

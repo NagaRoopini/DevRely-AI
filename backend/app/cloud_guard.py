@@ -1,4 +1,4 @@
-"""Bounded public demonstration: no generation, model calls or code execution."""
+"""Bounded cloud application gateway. All remote jobs require owner authentication and durable quotas."""
 import re
 import time
 from collections import deque
@@ -11,8 +11,8 @@ MAX_BODY = 600_000
 class DemoGuard:
     def __init__(self, app):
         self.app = app
-        self.requests = {name: deque() for name in ("auth", "read", "write")}
-        self.limits = {"auth": 30, "read": 900, "write": 100}
+        self.requests = {name: deque() for name in ("register", "auth", "read", "write")}
+        self.limits = {"register": 5, "auth": 30, "read": 900, "write": 100}
 
     def limited(self, key):
         now = time.monotonic()
@@ -37,13 +37,10 @@ class DemoGuard:
 
         if path in {"/openapi.json", "/docs", "/docs/oauth2-redirect", "/redoc"}:
             return await reject(404, "Not found")
-        if api and ((method not in {"GET", "HEAD", "OPTIONS"} and EXECUTION.fullmatch(path))
-                    or path == "/api/account/check-provider"):
-            return await reject(403, "AI generation and code execution are available only in the local edition.")
         if api:
-            category = "auth" if path.startswith("/api/auth/") and method == "POST" else "read" if method in {"GET", "HEAD", "OPTIONS"} else "write"
+            category = "register" if path=="/api/auth/register" and method=="POST" else "auth" if path.startswith("/api/auth/") and method == "POST" else "read" if method in {"GET", "HEAD", "OPTIONS"} else "write"
             if self.limited(category):
-                return await reject(429, "Public demo limit reached. Please try again in a minute.")
+                return await reject(429, "Cloud request limit reached. Please try again in a minute.")
             if method in {"POST", "PUT", "PATCH", "DELETE"}:
                 chunks = []
                 size = 0
@@ -54,7 +51,7 @@ class DemoGuard:
                     chunk = message.get("body", b"")
                     size += len(chunk)
                     if size > MAX_BODY:
-                        return await reject(413, "Request exceeds the public demo size limit.")
+                        return await reject(413, "Request exceeds the cloud request size limit.")
                     chunks.append(chunk)
                     if not message.get("more_body", False):
                         break

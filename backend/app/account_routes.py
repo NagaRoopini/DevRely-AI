@@ -12,8 +12,8 @@ from .config import settings
 from .database import get_db
 from .models import User, Project
 from .security import current_user, verify_password, hash_password, make_token
-from .sandbox_jobs import worker_online as sandbox_online
-from .preview_jobs import worker_online as preview_online
+from .cloud_limits import sandbox_ready as sandbox_online
+from .cloud_limits import sandbox_ready as preview_online
 
 
 class NameUpdate(BaseModel):
@@ -67,7 +67,7 @@ def preferences(db, user):
         "default_model": settings.openai_model,
         "allowed_models": allowed_models(),
         "provider_configured": bool(settings.openai_api_key),
-        "provider": "OpenAI-compatible server" if settings.openai_base_url else "OpenAI",
+        "provider": "Groq Cloud",
     }
 
 

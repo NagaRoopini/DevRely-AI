@@ -12,7 +12,6 @@ import {
 export default function Home() {
   return (
     <main className="min-h-screen bg-white">
-      <div className="bg-ink px-4 py-3 text-center text-sm text-white">Public demonstration · Explore saved examples and project management. Live AI generation and code execution remain local.</div>
       <nav className="mx-auto flex max-w-7xl items-center justify-between px-6 py-5">
         <div className="flex items-center gap-3">
           <div className="grid h-10 w-10 place-items-center rounded-xl bg-ink text-white">
@@ -30,7 +29,7 @@ export default function Home() {
         <div className="flex gap-2">
           <Link className="btn btn-light" href="/login">Log in</Link>
           <Link className="btn btn-primary" href="/signup">
-            Explore demo <ArrowRight size={16} />
+            Start building <ArrowRight size={16} />
           </Link>
         </div>
       </nav>
@@ -54,7 +53,7 @@ export default function Home() {
 
           <div className="mt-8 flex flex-wrap gap-3">
             <Link href="/signup" className="btn btn-primary px-6 py-4">
-              Open public demo <ArrowRight size={17} />
+              Start building for free <ArrowRight size={17} />
             </Link>
             <a href="#workflow" className="btn btn-light px-6 py-4">
               See how it works

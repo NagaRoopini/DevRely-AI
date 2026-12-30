@@ -268,34 +268,19 @@ def _external_state(kind, worker_ref, started_at, now=None, sandbox_root=None, p
 
 
 def reconcile_external(owner_id):
-    # Result files are trusted application metadata only; no generated source is executed.
+    # Cloud jobs manage their own persistent history (not laptop worker files).
+    from .cloud_jobs import CloudJob, ACTIVE as CLOUD_ACTIVE
+    from .models import Project
+    from .cloud_jobs import payload
     try:
-        with lock, Session(bind=engine) as db:
-            rows = db.scalars(select(OperationRecord).where(
-                OperationRecord.owner_id == owner_id,
-                OperationRecord.kind.in_(["sandbox", "preview"]),
-                OperationRecord.status.in_(ACTIVE),
-            ).limit(200)).all()
+        with Session(bind=engine) as db:
+            rows=db.scalars(select(CloudJob).where(CloudJob.owner_id==owner_id, CloudJob.status.in_(CLOUD_ACTIVE), CloudJob.expires_at<=time.time())).all()
             for row in rows:
-                try:
-                    status, detail, progress, finished = _external_state(
-                        row.kind, row.worker_ref, row.started_at)
-                except (OSError, ValueError, TypeError, AttributeError):
-                    continue  # A worker may be writing/replacing its state; retry on next poll.
-                if status == row.status and detail == row.detail:
-                    continue
-                status_changed = status != row.status
-                row.status = status
-                row.detail = detail
-                row.progress_json = json.dumps(progress)
-                row.finished_at = finished
-                if status_changed:
-                    _event_for(db, row, f"{KINDS[row.kind]} {status}", status, detail,
-                               finished)
-            db.commit()
+                project=db.get(Project,row.project_id)
+                if project is not None and project.owner_id==owner_id:
+                    payload(db,project,row.kind)
     except Exception:
-        log.exception("Could not reconcile sandbox or preview history")
-
+        log.warning("Could not expire cloud history")
 
 def _owned_ids(db, owner_id):
     return set(db.scalars(select(Project.id).where(Project.owner_id == owner_id)).all())

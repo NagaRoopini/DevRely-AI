@@ -158,3 +158,8 @@ def agent_stats(db, owner_id):
         "model": row.model, "status": row.status, "started_at": row.started_at,
         "finished_at": row.finished_at
     } for row in latest]}
+
+
+def current_owner():
+    context = _context.get()
+    return context[0] if context else None

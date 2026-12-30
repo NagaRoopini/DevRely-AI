@@ -4,7 +4,6 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
 from sqlalchemy import select, update, func
 import os
-import hmac
 from pathlib import Path
 from contextlib import asynccontextmanager
 
@@ -15,6 +14,8 @@ from .schemas import RegisterIn, LoginIn, UserOut, ProjectIn, ProjectOut
 from .security import hash_password, verify_password, make_token, current_user
 from .agents import run_workflow, AgentError, is_react_fastapi, REACT_FASTAPI_FILES, validate_source
 from .workflow_progress import WorkflowProgress
+from .cloud_limits import consume, db_gate, ai_ready
+from .cloud_jobs import register_cloud_routes, recover_cloud_jobs, busy_cloud
 from .agent_monitor import agent_session, recover_agent_calls
 from .account_data import account_options
 from .activity_history import (OperationRecord, ActivityEvent, begin_operation, finish_operation, record_action,
@@ -52,6 +53,7 @@ async def lifespan(app: FastAPI):
 
     recover_interrupted()
     recover_agent_calls()
+    recover_cloud_jobs()
     yield
 
 
@@ -90,11 +92,9 @@ def register(
     data: RegisterIn,
     db: Session = Depends(get_db),
 ):
-    invite = os.environ.get("DEMO_INVITE_CODE", "")
-    if not invite or not hmac.compare_digest(data.invite_code.encode(), invite.encode()):
-        raise HTTPException(403, "A valid demonstration invitation code is required.")
+    db_gate(db)
     if (db.scalar(select(func.count()).select_from(User)) or 0) >= 60:
-        raise HTTPException(429, "The public demo has reached its account limit.")
+        raise HTTPException(429, "This free deployment has reached its account limit.")
     if len(data.name.strip()) < 1 or len(data.name.strip()) > 120:
         raise HTTPException(400, "Name must contain 1–120 characters")
     if len(data.password.encode("utf-8")) > 72:
@@ -216,7 +216,7 @@ def check_demo_project_limit(db, owner_id):
     db.scalar(select(User).where(User.id == owner_id).with_for_update())
     count = db.scalar(select(func.count()).select_from(Project).where(Project.owner_id == owner_id)) or 0
     if count >= 5:
-        raise HTTPException(429, "The public demo allows five saved projects per account.")
+        raise HTTPException(429, "This free deployment allows five saved projects per account.")
 
 
 @app.post("/api/projects/demo", response_model=ProjectOut)
@@ -228,7 +228,7 @@ def import_demo(db: Session = Depends(get_db), user: User = Depends(current_user
     project = Project(owner_id=user.id, name="Todo application — example",
         prompt="Explore a prebuilt React and FastAPI Todo sample. This is imported source, not new AI generation.",
         status="review", generated_plan="Example architecture: React frontend, FastAPI CRUD API, SQLite database.",
-        generated_code=code, test_report="PUBLIC DEMO: Prebuilt example imported. No AI model or sandbox test was executed on this server.")
+        generated_code=code, test_report="Prebuilt example imported. Run sandbox tests to validate this source.")
     db.add(project); db.commit(); db.refresh(project)
     record_action(project.id, user.id, project.name, "Example project imported")
     return project
@@ -376,6 +376,7 @@ def resumable_checkpoint(db, project):
         logger.exception("Could not resume checkpoint; a fresh workflow will be started")
         return None
 
+@app.post("/api/projects/{project_id}/run")
 def start_run(
     project_id: int,
     background: BackgroundTasks,
@@ -394,6 +395,14 @@ def start_run(
                 "Workflow already running",
             )
 
+        db_gate(db)
+        if not ai_ready():
+            raise HTTPException(503,"Groq API key is not configured in Render.")
+        if busy_cloud(db):
+            raise HTTPException(409,"Wait for the cloud sandbox or stop the preview first.")
+        if db.scalar(select(Project.id).where(Project.status=="running").limit(1)) is not None:
+            raise HTTPException(409,"Another AI workflow is running. Try again shortly.")
+        consume(db,user.id,"ai_operation")
         resume = resumable_checkpoint(db, project)
         try:
             project.status = "running"
@@ -513,6 +522,8 @@ def update_project(
                 "Cannot edit while workflow is running",
             )
 
+        if busy_cloud(db,project):
+            raise HTTPException(409,"Wait for the cloud sandbox or stop the preview first.")
         for field in ("name", "prompt"):
             if field in data:
                 value = str(data[field]).strip()
@@ -547,6 +558,8 @@ def delete_project(
                 "Cannot delete while workflow is running",
             )
 
+        if busy_cloud(db,project):
+            raise HTTPException(409,"Wait for the cloud sandbox or stop the preview first.")
         project_name = project.name
         db.delete(project)
         db.commit()
@@ -660,6 +673,8 @@ def save_project_code(
                 "Cannot save while workflow is running",
             )
 
+        if busy_cloud(db,project):
+            raise HTTPException(409,"Wait for the cloud sandbox or stop the preview first.")
         extract_generated_files(data.generated_code)
 
         project.generated_code = data.generated_code
@@ -830,6 +845,7 @@ def execute_repair(project_id, owner_id, prompt, source, history_id=None):
             }
 
 
+@app.post("/api/projects/{project_id}/test-fix")
 def test_and_fix(
     project_id: int,
     background: BackgroundTasks,
@@ -851,7 +867,13 @@ def test_and_fix(
         if not project.generated_code:
             raise HTTPException(400, "Generate code first")
 
+        db_gate(db)
+        if not ai_ready():
+            raise HTTPException(503,"Groq API key is not configured in Render.")
+        if busy_cloud(db) or db.scalar(select(Project.id).where(Project.status=="running").limit(1)) is not None:
+            raise HTTPException(409,"Wait for active workflow or sandbox.")
         extract_generated_files(project.generated_code)
+        consume(db,user.id,"ai_operation")
 
         prompt = project.prompt
         source = project.generated_code
@@ -880,17 +902,7 @@ def test_and_fix(
         "project_id": project_id
     }
 
-# Public demo: no sandbox, preview or runtime repair job submission routes.
-# Status reads retain owner checks and explicitly report that execution is unavailable.
-@app.get("/api/projects/{project_id}/sandbox-test")
-@app.get("/api/projects/{project_id}/runtime-fix")
-@app.get("/api/projects/{project_id}/preview")
-def unavailable_execution_status(project_id: int, db: Session = Depends(get_db), user: User = Depends(current_user)):
-    project = db.get(Project, project_id)
-    if not project or project.owner_id != user.id:
-        raise HTTPException(404, "Project not found")
-    return {"status":"not_started", "worker_online":False, "message":"Only available in the local edition."}
-
+register_cloud_routes(app, extract_generated_files, run_lock, runs)
 
 register_activity_routes(app)
 
