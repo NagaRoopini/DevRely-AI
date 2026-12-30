@@ -1,4 +1,4 @@
-"""Owner-scoped cloud job states, real Daytona verification and repair."""
+﻿"""Owner-scoped cloud job states, real Daytona verification and repair."""
 import hashlib
 import json
 import logging
@@ -182,7 +182,7 @@ def execute_job(job_id,project_id,owner_id,prompt,source,files,kind,old_report,r
         save_state(job_id,"failed" if kind=="runtime-fix" else "error",{"error":message,"message":message,"saved":False},allow_stopping=True)
     except Exception as exc:
         log.warning("Cloud job failed: %s (%s)",kind,type(exc).__name__)
-        msg="Cloud operation failed. Check Daytona API key, trial balance, sandbox limits, and provider dashboard. Saved files are unchanged."
+        msg=f"Cloud operation failed: {type(exc).__name__}; HTTP status: {getattr(exc, 'status_code', None)}. Saved files are unchanged."
         if kind=="runtime-fix": msg="Repair was not completed; original code was preserved. Check AI and sandbox provider limits."
         save_state(job_id,"failed" if kind=="runtime-fix" else "error",{"error":msg,"message":msg,"saved":False},allow_stopping=True)
     finally:
@@ -278,3 +278,4 @@ def register_cloud_routes(app,extract_files,run_lock,runs):
                 background.add_task(stop_job,job_id,sid)
                 return {"status":"stopping","worker_online":sandbox_ready()}
             return payload(db,p,"preview")
+

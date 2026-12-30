@@ -1,4 +1,4 @@
-"""Daytona-only generated code execution. No generated code runs in Render."""
+﻿"""Daytona-only generated code execution. No generated code runs in Render."""
 import json
 import logging
 import os
@@ -21,7 +21,7 @@ class CloudExecutionError(RuntimeError):
 
 def checked_files(files):
     if not isinstance(files,dict) or not 0 < len(files) <= 50:
-        raise CloudExecutionError("Use 1–50 text source files.")
+        raise CloudExecutionError("Use 1â€“50 text source files.")
     size=0
     for name, data in files.items():
         if not isinstance(name,str) or len(name)>200 or not isinstance(data,str):
@@ -39,8 +39,8 @@ def has_frontend(files):
 
 def client():
     # Import lazily; missing provider credentials never prevent the public site from loading.
-    from daytona import Daytona
-    return Daytona().v0
+    from daytona import Daytona, DaytonaConfig
+    return Daytona(DaytonaConfig(api_key=os.environ["DAYTONA_API_KEY"].strip())).v0
 
 def delete_box(box):
     if box is None: return
@@ -118,7 +118,7 @@ def report_for(box,files):
         exit_code,build=execute(box,f"node {ROOT}/toolchain/build.mjs >/tmp/devrely/build.log 2>&1; r=$?; tail -c 3500 /tmp/devrely/build.log; exit $r",45,check=False)
         report["results"].append({"file":"frontend","test":"react_build","status":"passed" if exit_code==0 else "failed",
                                   "message": "React bundle built successfully" if exit_code==0 else build or "React build failed"})
-        report["coverage"] += " · React bundle build"
+        report["coverage"] += " Â· React bundle build"
     report["total"]=len(report["results"])
     report["passed"]=sum(r["status"]=="passed" for r in report["results"])
     report["failed"]=report["total"]-report["passed"]
@@ -139,3 +139,4 @@ def launch_preview(box, remaining_seconds=300):
     if parsed.scheme!="https" or not parsed.hostname or parsed.username or parsed.password or parsed.port not in (None,443):
         raise CloudExecutionError("Provider returned an invalid preview URL.")
     return url
+
