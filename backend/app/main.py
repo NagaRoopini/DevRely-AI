@@ -1,4 +1,4 @@
-﻿
+
 from fastapi import FastAPI, Depends, HTTPException, BackgroundTasks
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
@@ -27,6 +27,8 @@ import logging
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("codepilot.api")
+
+from .password_recovery import register_password_recovery_routes
 
 Base.metadata.create_all(bind=engine)
 
@@ -910,3 +912,4 @@ register_activity_routes(app)
 from .account_routes import register_account_routes
 register_account_routes(app)
 
+register_password_recovery_routes(app)
