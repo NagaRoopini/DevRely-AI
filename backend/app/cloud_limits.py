@@ -1,4 +1,4 @@
-"""Durable admission limits for the shared free/trial accounts."""
+﻿"""Durable admission limits for the shared free/trial accounts."""
 import time
 import os
 import threading
@@ -26,7 +26,7 @@ def consume(db, owner, kind):
     daily, personal, lifetime = {
         "ai_operation": (6, 3, None),
         "ai_call": (75, 45, None),
-        "sandbox": (10, 5, 120),
+        "sandbox": (15, 10, 120),
     }[kind]
     db_gate(db)
     query = select(func.count()).select_from(CloudUse).where(CloudUse.kind == kind)
@@ -64,3 +64,4 @@ def pace_ai(estimated_tokens):
                 _recent.append((now, estimated_tokens))
                 return
             time.sleep(max(.25, min(5, 60 - (now - _recent[0][0]))))
+
