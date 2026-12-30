@@ -1,4 +1,4 @@
-
+﻿
 from fastapi import FastAPI, Depends, HTTPException, BackgroundTasks
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
@@ -63,16 +63,17 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=[
-        x.strip()
-        for x in settings.cors_origins.split(",")
-    ],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+if settings.cors_origins.strip():
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=[
+            x.strip()
+            for x in settings.cors_origins.split(",")
+        ],
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
 
 
 # Health check
@@ -96,7 +97,7 @@ def register(
     if (db.scalar(select(func.count()).select_from(User)) or 0) >= 60:
         raise HTTPException(429, "This free deployment has reached its account limit.")
     if len(data.name.strip()) < 1 or len(data.name.strip()) > 120:
-        raise HTTPException(400, "Name must contain 1–120 characters")
+        raise HTTPException(400, "Name must contain 1â€“120 characters")
     if len(data.password.encode("utf-8")) > 72:
         raise HTTPException(400, "Password must be at most 72 UTF-8 bytes")
     if len(data.password) < 8:
@@ -225,7 +226,7 @@ def import_demo(db: Session = Depends(get_db), user: User = Depends(current_user
     root = Path(__file__).resolve().parents[1] / "demo_sample"
     files = REACT_FASTAPI_FILES
     code = "\n\n".join(f"FILE: {name}\n```\n{(root / name).read_text(encoding='utf-8').rstrip()}\n```" for name in files)
-    project = Project(owner_id=user.id, name="Todo application — example",
+    project = Project(owner_id=user.id, name="Todo application â€” example",
         prompt="Explore a prebuilt React and FastAPI Todo sample. This is imported source, not new AI generation.",
         status="review", generated_plan="Example architecture: React frontend, FastAPI CRUD API, SQLite database.",
         generated_code=code, test_report="Prebuilt example imported. Run sandbox tests to validate this source.")
@@ -908,3 +909,4 @@ register_activity_routes(app)
 
 from .account_routes import register_account_routes
 register_account_routes(app)
+
